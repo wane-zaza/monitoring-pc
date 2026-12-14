@@ -203,18 +203,25 @@ def lecteurs() -> list[dict]:
 # Sous Windows, ~160 processus protégés coûtent ~15 ms chacun (psutil relit toute la table) : ~3 s par passage. Jamais sur la boucle du serveur,
 # et seulement quand la page est ouverte (rien n'est mesuré quand personne ne regarde).
 PROCESSUS: dict = {"t": 0.0, "temps": {}, "donnees": None, "tache": None}
-VALIDITE_PROCESSUS_S = 8
+VALIDITE_PROCESSUS_S = 8           # onglet Programmes ouvert
+VALIDITE_PROCESSUS_LENTE_S = 30    # ailleurs : la liste coûte ~300 ms à relire, elle ne sert qu'au résumé
 
 
 def _passage_processus() -> dict:
     t, coeurs = time.time(), psutil.cpu_count() or 1
     dt, avant = t - PROCESSUS["t"], PROCESSUS["temps"]
     temps, cpu, ram, nb, autrui = {}, {}, {}, Counter(), set()
-    for p in psutil.process_iter(["name", "memory_info", "cpu_times", "username"]):
+    comptes = PROCESSUS.setdefault("comptes", {})      # propriétaire d'un processus : lu une seule fois (il ne change pas)
+    for p in psutil.process_iter(["name", "memory_info", "cpu_times"]):
         nom, mem, ct = p.info["name"], p.info["memory_info"], p.info["cpu_times"]
         if not nom or p.pid == 0:
             continue
-        if not memoire_pc.proprietaire(p.info["username"]):
+        if p.pid not in comptes:
+            try:
+                comptes[p.pid] = memoire_pc.proprietaire(p.username())
+            except (psutil.Error, OSError):
+                comptes[p.pid] = False
+        if not comptes[p.pid]:
             autrui.add(nom)
         if mem:
             ram[nom] = ram.get(nom, 0) + mem.rss
@@ -225,7 +232,7 @@ def _passage_processus() -> dict:
                 g = cpu.setdefault(nom, {"nom": nom, "cpu_pct": 0.0, "instances": 0})       # chrome.exe ×30 -> une ligne
                 g["cpu_pct"] += max(0.0, temps[p.pid] - avant[p.pid]) / dt / coeurs * 100
                 g["instances"] += 1
-    PROCESSUS.update(t=t, temps=temps)
+    PROCESSUS.update(t=t, temps=temps, comptes={k: v for k, v in comptes.items() if k in temps})
     cpus = {n: round(g["cpu_pct"], 1) for n, g in cpu.items()}
     tous = [{"nom": n, "cpu_pct": cpus.get(n, 0), "ram_mo": round(o / 1024**2), "instances": nb[n], "fermable": memoire_pc.fermable(n, n not in autrui)} for n, o in ram.items()]
     top = [dict(g, cpu_pct=round(g["cpu_pct"], 1)) for g in sorted(cpu.values(), key=lambda g: -g["cpu_pct"]) if g["cpu_pct"] >= 0.1]
@@ -233,10 +240,10 @@ def _passage_processus() -> dict:
             "top_ram": [{"nom": n, "ram_mo": round(o / 1024**2), "fermable": memoire_pc.fermable(n, n not in autrui)} for n, o in sorted(ram.items(), key=lambda x: -x[1])[:12]]}
 
 
-async def programmes() -> dict:
+async def programmes(frais: bool = False) -> dict:
     """Dernière mesure ; relance un passage en fond si elle a plus de 8 s (attendu seulement la toute première fois)."""
     tache = PROCESSUS["tache"]
-    if (tache is None or tache.done()) and time.time() - PROCESSUS["t"] > VALIDITE_PROCESSUS_S:
+    if (tache is None or tache.done()) and time.time() - PROCESSUS["t"] > (VALIDITE_PROCESSUS_S if frais else VALIDITE_PROCESSUS_LENTE_S):
         async def passer():
             PROCESSUS["donnees"] = await asyncio.to_thread(_passage_processus)
         tache = PROCESSUS["tache"] = asyncio.ensure_future(passer())

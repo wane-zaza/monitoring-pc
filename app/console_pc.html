@@ -294,7 +294,13 @@
   html:is([data-theme="matrix"], [data-theme="ambre"]) #onglets button { padding-inline: 10px; font-size: 12.5px; }
   /* Décors des thèmes. Animations légères : pluie à 10 images/s, le reste déplacé par la carte graphique ; html[data-fige] les coupe. */
   #decor { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+  /* Mode économe (par défaut) : ni flou, ni animation en continu. Mesuré : fenêtre de 471 à 332 Mo. */
   html[data-fige] :is(*, *::before, *::after), html[data-fige] *::before, html[data-fige] *::after, html[data-fige]::after { animation: none !important; }
+  html[data-fige] .tourne { animation: tourne .8s linear infinite !important; }
+  html[data-fige] { --flou: none; } html[data-fige] body::before { filter: none; opacity: .55; }
+  html[data-fige]:not([data-theme="jour"]) .verre { background: var(--verre), color-mix(in srgb, var(--bg) 70%, transparent); }
+  html[data-fige] :is(header, .bulle-courbe, #toast) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  html[data-fige]:not([data-theme="jour"]) header { background: color-mix(in srgb, var(--bg) 92%, transparent); }
   html:is([data-theme="matrix"], [data-theme="ambre"], [data-theme="cyberpunk"], [data-theme="rouge"]) { --verre: linear-gradient(rgb(var(--encre) / .06), rgb(var(--encre) / .015)), color-mix(in srgb, var(--bg) 84%, transparent); }
   html:is([data-theme="matrix"], [data-theme="ambre"], [data-theme="cyberpunk"], [data-theme="rouge"]) header { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in srgb, var(--bg) 90%, transparent); }
   html:is([data-theme="matrix"], [data-theme="ambre"], [data-theme="cyberpunk"]) :is(.anneau, .jauge) svg { -webkit-mask: repeating-conic-gradient(#000 0 5deg, transparent 5deg 7.2deg); mask: repeating-conic-gradient(#000 0 5deg, transparent 5deg 7.2deg); }
@@ -354,7 +360,7 @@
   [data-theme-choix="jour"] .vignette { background: linear-gradient(#1c46aa33 1px, transparent 1px) 0 0 / 100% 12px, linear-gradient(90deg, #1c46aa33 1px, transparent 1px) 0 0 / 12px 100%, #fff; }
   .choix-anime { display: flex; gap: 8px; align-items: center; justify-content: center; margin: 0 0 16px; font-size: 13px; cursor: pointer; }
 </style>
-<script>try { const th = localStorage.getItem("theme"); if (th) document.documentElement.dataset.theme = th; if (localStorage.getItem("fige")) document.documentElement.setAttribute("data-fige", ""); } catch {}</script>
+<script>try { const th = localStorage.getItem("theme"); if (th) document.documentElement.dataset.theme = th; if (localStorage.getItem("effets") !== "1") document.documentElement.setAttribute("data-fige", ""); }      /* économe par défaut : effets visuels sur demande */ catch {}</script>
 </head>
 <body>
 <canvas id="decor" aria-hidden="true"></canvas>
@@ -452,7 +458,7 @@
   <p class="sous">Dis en une phrase ce qui ne va pas, relis, puis envoie ce texte à la personne qui t'a donné Monitoring PC. Ton nom, celui du PC et tes adresses ont été retirés ; vérifie quand même et efface ce que tu veux. <b>Rien n'est envoyé tout seul.</b></p>
   <textarea id="texte-rapport" aria-label="Rapport à relire" spellcheck="false"></textarea>
   <div class="actions"><button class="principal" id="b-copier-rapport">Copier le texte</button><a class="bouton" href="https://github.com/wane-zaza/monitoring-pc/issues/new" target="_blank" rel="noopener noreferrer" title="Visible par tout le monde ; il faut un compte GitHub">Ouvrir GitHub (public)</a><button id="b-fermer-rapport">Fermer</button></div></div></div>
-<div class="voile" id="voile-theme" role="dialog" aria-modal="true" aria-labelledby="titre-theme"><div class="verre"><h2 id="titre-theme" style="margin-top:0">Choisis un thème</h2><div class="themes" id="themes"></div><label class="choix-anime"><input type="checkbox" id="anime"> Décors animés</label><button id="b-fermer-theme">Fermer</button></div></div>
+<div class="voile" id="voile-theme" role="dialog" aria-modal="true" aria-labelledby="titre-theme"><div class="verre"><h2 id="titre-theme" style="margin-top:0">Choisis un thème</h2><div class="themes" id="themes"></div><label class="choix-anime"><input type="checkbox" id="anime"> Effets visuels (verre, animations) : plus joli, consomme plus</label><button id="b-fermer-theme">Fermer</button></div></div>
 <div class="voile" id="voile-maj" role="dialog" aria-modal="true" aria-labelledby="titre-maj"><div class="verre" id="confirmer-maj"></div></div>
 <div class="voile" id="voile-accueil" role="dialog" aria-modal="true" aria-label="Bienvenue"><div class="verre" id="accueil"></div></div>
 <div class="voile" id="voile-connexion"><div class="verre"><h2 style="margin-top:0">Connexion nécessaire</h2>
@@ -604,7 +610,7 @@ function lancerDecor() {
 }
 let attenteDecor; addEventListener("resize", () => { clearTimeout(attenteDecor); attenteDecor = setTimeout(lancerDecor, 300); });
 lancerDecor();
-$("#anime").addEventListener("change", e => { document.documentElement.toggleAttribute("data-fige", !e.target.checked); try { localStorage.setItem("fige", e.target.checked ? "" : "1"); } catch {} lancerDecor(); });
+$("#anime").addEventListener("change", e => { document.documentElement.toggleAttribute("data-fige", !e.target.checked); try { localStorage.setItem("effets", e.target.checked ? "1" : ""); } catch {} lancerDecor(); });
 const fermerTheme = () => { if ($("#voile-theme").classList.contains("ouvert")) { $("#voile-theme").classList.remove("ouvert"); $("#b-theme").focus(); } };
 $("#b-theme").addEventListener("click", () => { rendreThemes(); $("#voile-theme").classList.add("ouvert"); $("#themes .actif")?.focus(); });
 $("#b-fermer-theme").addEventListener("click", fermerTheme);
@@ -1476,10 +1482,14 @@ const suivre = () => setTimeout(charger, 600);
 $("#b-rechercher").addEventListener("click", async () => {
   if (ETAT?.application_maj) poster("/api/pc/application/verifier").then(() => charger()).catch(() => {});
   try { await poster("/api/pc/rechercher"); toast("Recherche lancée (2 à 5 minutes)."); suivre(); } catch (e) { toast("Erreur : " + e.message); } });
+// Mesures en direct : toutes les 3 s quand tu regardes la fenêtre, toutes les 15 s si elle est derrière une autre (un jeu…), rien si elle est réduite.
+let dernierDirect = 0;
 setInterval(async () => {
   if (document.hidden || majApp || !ETAT || !["apercu", "capteurs", "materiel", "disques", "reseau", "programmes"].includes(page)) return;
-  try { const d = await api("/api/pc/direct"); ETAT.direct = d; rendreDirect(d); if (page === "capteurs") rendreCapteurs(); rendrePage(); } catch {}
-}, 3000);
+  if (Date.now() - dernierDirect < (document.hasFocus() ? 2900 : 14900)) return;
+  dernierDirect = Date.now();
+  try { const d = await api("/api/pc/direct" + (page === "programmes" ? "?programmes=1" : "")); ETAT.direct = d; rendreDirect(d); if (page === "capteurs") rendreCapteurs(); rendrePage(); } catch {}
+}, 1000);
 setInterval(() => { if (!document.hidden) charger(); }, 30000);
 setInterval(() => { if (!document.hidden && page === "capteurs") chargerHistorique(); }, 30000);
 const depart = location.hash.slice(1);

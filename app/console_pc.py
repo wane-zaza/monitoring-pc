@@ -38,6 +38,7 @@ import disques_pc
 import journaux_pc
 import maj_app
 import materiel_pc
+import nvml_pc
 import memoire_pc
 import rapport_pc
 import securite_pc
@@ -280,6 +281,8 @@ async def capteurs_lhm() -> dict | None:
 
 
 async def gpu_nvidia() -> dict | None:
+    if g := nvml_pc.lire():                            # pilote lu directement : pas de programme lancé à chaque mesure
+        return g
     champs = "name,utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw,fan.speed,clocks.gr,driver_version"
     try:
         p = await asyncio.create_subprocess_exec("nvidia-smi", f"--query-gpu={champs}", "--format=csv,noheader,nounits",
@@ -308,7 +311,7 @@ def _debits() -> dict:
     return res
 
 
-async def direct(detail: bool = True) -> dict:
+async def direct(detail: bool = True, programmes: bool = False) -> dict:
     vm = psutil.virtual_memory()
     gpu, lhm = await asyncio.gather(gpu_nvidia(), capteurs_lhm())
     gpu = gpu or (lhm or {}).get("gpu")                 # AMD, Intel
@@ -322,7 +325,7 @@ async def direct(detail: bool = True) -> dict:
             "ram_totale_go": round(vm.total / 1024**3), "swap_pct": psutil.swap_memory().percent, "gpu": gpu, "capteurs": lhm,
             "capteurs_actifs": lhm is not None, "capteurs_configures": _identifiants_lhm() is not None,
             "demarre_depuis_h": round((time.time() - psutil.boot_time()) / 3600, 1),
-            **(await sup.programmes()), "activite_disques": sup.activite_disques(), "internet": sup.etat_internet()}
+            **(await sup.programmes(frais=programmes)), "activite_disques": sup.activite_disques(), "internet": sup.etat_internet()}
 
 
 async def boucle_mesures(ctrl) -> None:
@@ -1329,7 +1332,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
         return web.json_response(await sup.lire_journal(_ps) or {})
 
     async def get_direct(requete):
-        return web.json_response(await direct(detail=True))
+        return web.json_response(await direct(detail=True, programmes=requete.query.get("programmes") == "1"))
 
     async def get_reseau(requete):
         """Programmes connectés et débit de chacun : demandé toutes les 3 s tant que l'onglet Réseau est ouvert (l'écoute s'arrête ensuite seule)."""
