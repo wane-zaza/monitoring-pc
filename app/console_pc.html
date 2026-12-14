@@ -1092,9 +1092,19 @@ function nomObjet(nom) {                    // « Disque n°1 » (journal) -> no
   const m = /^Disque n°(\d+)$/.exec(nom || ""), d = m && (ETAT.inventaire?.disques || []).find(x => String(x.id) === m[1]);
   return d ? `${nom} : ${d.nom}` : nom;
 }
+// Libérer de la mémoire : fermer poliment les programmes gourmands (jamais ceux de Windows) ; le reste de la mémoire, Windows la gère lui-même.
+function carteMemoire() {
+  const d = ETAT.direct, l = (d.top_ram || []).filter(p => p.fermable && p.ram_mo >= 200).slice(0, 6);
+  let docker = "";
+  
+  return carte("Libérer de la mémoire", `<div class="ligne"><div class="texte">${go(d.ram_go)} Go utilisés sur ${d.ram_totale_go} Go<div class="barre" style="margin-top:6px"><span class="${d.ram_pct >= 85 ? "plein" : ""}" style="width:${d.ram_pct}%"></span></div></div></div>${docker}
+    <div data-sans-tri>${l.map(p => `<div class="ligne"><div class="texte">${esc(p.nom)}</div><span class="mono">${go(p.ram_mo / 1024)} Go</span>${boutonAction({ libelle: "Fermer", type: "fermer", nom: p.nom, confirmer: "Fermer " + p.nom + " ?" })}</div>`).join("") || `<p class="vide">Aucun de tes programmes n'utilise beaucoup de mémoire.</p>`}</div>`,
+    "Fermer fait comme la croix de la fenêtre : le programme peut te demander d'enregistrer. Les programmes de Windows ne sont jamais proposés. Inutile de « vider » le reste : Windows garde en réserve ce qui accélère le PC et le rend dès qu'un jeu en a besoin.");
+}
 function rendreProgrammes() {
   const d = ETAT.direct, l = d.programmes || [], plantes = (ETAT.journal?.categories || []).filter(g => ["service", "application"].includes(g.categorie) && g.nouveaux);
   poser($("#programmes"), (plantes.length ? `<div class="verre carte"><div class="ligne"><span class="point moyen"></span><div class="texte">${esc(plantes.map(g => `${g.libelle} : ${g.nouveaux}`).join(" · "))}</div><button class="petit" data-aller="journal">Voir le journal</button></div></div>` : "")
+    + carteMemoire()
     + carte("Programmes en cours", l.length ? `<div class="tableau"><table><thead><tr><th>Programme</th><th>Processeur</th><th>Mémoire</th><th>Processus</th></tr></thead><tbody>${l.map(p =>
       `<tr><td>${esc(p.nom)}</td><td class="mono">${go(p.cpu_pct)} %</td><td class="mono">${p.ram_mo >= 1024 ? go(p.ram_mo / 1024) + " Go" : p.ram_mo + " Mo"}</td><td class="mono">${p.instances}</td></tr>`).join("")}</tbody></table></div>` : `<p class="vide">Mesure en cours…</p>`,
       `${d.nb_processus || "–"} processus, ${go(d.ram_go)} Go de mémoire utilisés sur ${d.ram_totale_go}. Clique sur un titre de colonne pour trier.`));
@@ -1177,7 +1187,7 @@ function solution(s, cle) {
   return `<details class="solution" data-cle="${esc(cle)}"${DEPLIES.has(cle) ? " open" : ""}><summary>Comment corriger</summary>${(s.etapes || []).length ? `<ol>${s.etapes.map(x => `<li>${esc(x.replace(/^\d+\.\s*/, ""))}</li>`).join("")}</ol>` : ""}
     ${(s.boutons || []).length ? `<div class="actions">${s.boutons.map(boutonAction).join("")}</div>` : ""}</details>`;
 }
-const CONFIRMER = b => b.uac || ["vider_temp", "traces", "demarrage_supprimer"].includes(b.type) || (b.type === "acquitter" && b.oui);
+const CONFIRMER = b => b.uac || ["vider_temp", "traces", "demarrage_supprimer", "fermer"].includes(b.type) || (b.type === "acquitter" && b.oui);
 document.addEventListener("click", async e => {
   const x = e.target.closest("[data-action]"); if (!x || x.disabled) return;
   const b = JSON.parse(x.dataset.action);
@@ -1190,8 +1200,9 @@ document.addEventListener("click", async e => {
   const appel = { installer: () => poster("/api/pc/installer", b.corps), rechercher: () => poster("/api/pc/rechercher"), traiter: () => poster("/api/pc/traiter", { categorie: b.cle }),
     corriger: () => poster("/api/pc/securite/corriger", { ids: b.ids }), vider_temp: () => poster("/api/pc/nettoyage/temp"), ventilation: () => poster("/api/pc/ventilation", { mode: b.mode }),
     demarrage: () => poster("/api/pc/demarrage", { id: b.id, actif: b.actif }), traces: () => poster("/api/pc/demarrage/traces"), demarrage_supprimer: () => poster("/api/pc/demarrage/supprimer", { id: b.id }), analyser: () => poster("/api/pc/securite/analyser"),
-    acquitter: () => poster("/api/pc/acquitter", { genre: b.genre, nom: b.nom, oui: b.oui }) }[b.type];
-  try { const r = await appel(); toast(r.message || "Fait."); suivre(); rendreBouton(x); }
+    acquitter: () => poster("/api/pc/acquitter", { genre: b.genre, nom: b.nom, oui: b.oui }), fermer: () => poster("/api/pc/memoire/fermer", { nom: b.nom }),
+     }[b.type];
+  try { const r = await appel(); toast(r.message || "Fait."); suivre(); rendreBouton(x); if (b.type === "fermer") setTimeout(charger, 1500); }
   catch (err) { toast("Erreur : " + err.message); x.disabled = false; }
 });
 function rendreAnalyse() {

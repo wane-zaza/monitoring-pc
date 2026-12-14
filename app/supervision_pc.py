@@ -22,6 +22,7 @@ from datetime import datetime
 import psutil
 
 import config
+import memoire_pc
 
 log = logging.getLogger("supervision_pc")
 D = config.DOSSIER_DONNEES
@@ -208,11 +209,13 @@ VALIDITE_PROCESSUS_S = 8
 def _passage_processus() -> dict:
     t, coeurs = time.time(), psutil.cpu_count() or 1
     dt, avant = t - PROCESSUS["t"], PROCESSUS["temps"]
-    temps, cpu, ram, nb = {}, {}, {}, Counter()
-    for p in psutil.process_iter(["name", "memory_info", "cpu_times"]):
+    temps, cpu, ram, nb, autrui = {}, {}, {}, Counter(), set()
+    for p in psutil.process_iter(["name", "memory_info", "cpu_times", "username"]):
         nom, mem, ct = p.info["name"], p.info["memory_info"], p.info["cpu_times"]
         if not nom or p.pid == 0:
             continue
+        if not memoire_pc.proprietaire(p.info["username"]):
+            autrui.add(nom)
         if mem:
             ram[nom] = ram.get(nom, 0) + mem.rss
             nb[nom] += 1
@@ -224,10 +227,10 @@ def _passage_processus() -> dict:
                 g["instances"] += 1
     PROCESSUS.update(t=t, temps=temps)
     cpus = {n: round(g["cpu_pct"], 1) for n, g in cpu.items()}
-    tous = [{"nom": n, "cpu_pct": cpus.get(n, 0), "ram_mo": round(o / 1024**2), "instances": nb[n]} for n, o in ram.items()]
+    tous = [{"nom": n, "cpu_pct": cpus.get(n, 0), "ram_mo": round(o / 1024**2), "instances": nb[n], "fermable": memoire_pc.fermable(n, n not in autrui)} for n, o in ram.items()]
     top = [dict(g, cpu_pct=round(g["cpu_pct"], 1)) for g in sorted(cpu.values(), key=lambda g: -g["cpu_pct"]) if g["cpu_pct"] >= 0.1]
     return {"top_cpu": top[:8], "nb_processus": len(temps), "programmes": sorted(tous, key=lambda p: (-p["cpu_pct"], -p["ram_mo"]))[:60],
-            "top_ram": [{"nom": n, "ram_mo": round(o / 1024**2)} for n, o in sorted(ram.items(), key=lambda x: -x[1])[:8]]}
+            "top_ram": [{"nom": n, "ram_mo": round(o / 1024**2), "fermable": memoire_pc.fermable(n, n not in autrui)} for n, o in sorted(ram.items(), key=lambda x: -x[1])[:12]]}
 
 
 async def programmes() -> dict:

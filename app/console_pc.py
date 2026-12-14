@@ -38,6 +38,7 @@ import disques_pc
 import journaux_pc
 import maj_app
 import materiel_pc
+import memoire_pc
 import rapport_pc
 import securite_pc
 import trous_pc
@@ -1371,6 +1372,16 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
         config.journaliser_action(requete["utilisateur"], f"Monitoring PC : mise à jour de {p['nom']} {'ignorée' if corps['ignorer'] else 'rétablie'}")
         return web.json_response({"ok": True, "message": f"{p['nom']} : ignoré jusqu'à la prochaine version." if corps["ignorer"] else f"{p['nom']} : de nouveau proposé."})
 
+    async def post_fermer(requete):
+        corps = await requete.json()
+        try:
+            r = await memoire_pc.fermer((corps or {}).get("nom") if isinstance(corps, dict) else None)
+        except ValueError as err:
+            return web.json_response({"erreur": str(err)}, status=400)
+        config.journaliser_action(requete["utilisateur"], "Monitoring PC : programme fermé pour libérer la mémoire", corps["nom"][:100])
+        sup.PROCESSUS["t"] = 0                          # liste des programmes relue tout de suite
+        return web.json_response(r)
+
     async def post_acquitter(requete):
         corps = await requete.json()
         if not isinstance(corps, dict) or corps.get("genre") not in ("pilote", "faille", "disque") or not isinstance(corps.get("nom"), str) or not isinstance(corps.get("oui"), bool):
@@ -1449,6 +1460,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
     app.router.add_post("/api/pc/failles/rechercher", post_rechercher_failles)
     app.router.add_post("/api/pc/installer", post_installer)
     app.router.add_post("/api/pc/acquitter", post_acquitter)
+    app.router.add_post("/api/pc/memoire/fermer", post_fermer)
     app.router.add_post("/api/pc/maj/ignorer", post_maj_ignorer)
     app.router.add_get("/api/pc/nettoyage", get_nettoyage)
     app.router.add_post("/api/pc/nettoyage/temp", post_vider_temp)
