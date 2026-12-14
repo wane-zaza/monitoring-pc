@@ -1,6 +1,7 @@
 {
-  "version": "1.6.1",
+  "version": "1.6.2",
   "nouveautes": [
+    "Ergonomie : pastille sur chaque onglet où il reste quelque chose à faire, onglets toujours visibles en descendant, flèches du clavier pour changer d'onglet, tuiles BIOS et pilote plus claires",
     "Plus léger : fenêtre économe par défaut (effets visuels en option), mesures 4 fois moins coûteuses, rafraîchissement ralenti quand la fenêtre est derrière un jeu",
     "Onglet Programmes : « Libérer de la mémoire », ferme proprement un programme gourmand (jamais ceux de Windows)",
     "Disque mourant déjà connu : bouton « Acquitter » dans l'onglet Disques, il ne bloque plus la note (revient s'il s'abîme encore)",

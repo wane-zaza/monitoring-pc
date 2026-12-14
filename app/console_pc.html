@@ -96,6 +96,12 @@
   #onglets button { background: transparent; border-color: transparent; box-shadow: none; color: var(--muted); white-space: nowrap; }
   #onglets button.actif { color: var(--text); background: linear-gradient(120deg, color-mix(in srgb, var(--violet) 30%, transparent), color-mix(in srgb, var(--cyan) 16%, transparent));
     border-color: var(--verre-bord); box-shadow: var(--reflet), 0 8px 22px -12px color-mix(in srgb, var(--violet) 90%, transparent); }
+  /* Onglets toujours visibles en descendant dans une longue liste, collés sous l'en-tête (hauteur mesurée : --entete). */
+  #onglets { position: sticky; top: var(--entete, 72px); z-index: 19; margin: 0 calc(50% - 50vw); padding-inline: calc(50vw - 50%); background: color-mix(in srgb, var(--bg) 97%, transparent);; box-shadow: 0 8px 16px -14px rgb(0 0 0 / .6); }
+  html[data-theme="jour"] #onglets { background: rgb(255 255 255 / .93); }
+  #onglets .alerte { margin-left: 5px; font-family: var(--mono); font-size: 11px; padding: 0 7px; border-radius: 999px; color: #fff; background: var(--warn); }
+  #onglets .alerte.mauvais { background: var(--bad); }
+  #onglets button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   #onglets .compte { margin-left: 4px; font-family: var(--mono); font-size: 11px; padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 30%, transparent); }
   .page { display: none; }
   .page.actif { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; animation: entree .6s var(--glisse) both; }
@@ -377,7 +383,7 @@
     </div>
   </header>
   <div class="verre carte" id="maj-app" style="margin-bottom:14px" hidden></div>
-  <nav id="onglets">
+  <nav id="onglets" role="tablist" aria-label="Rubriques (flèches gauche/droite pour changer)">
     <button data-page="apercu" class="actif">Vue d'ensemble</button>
     <button data-page="materiel">Matériel</button>
     <button data-page="capteurs">Capteurs &amp; historique</button>
@@ -624,7 +630,8 @@ $("#voile-theme").addEventListener("click", e => {
 // ---- onglets
 document.querySelectorAll("#onglets button").forEach(b => b.addEventListener("click", () => {
   page = b.dataset.page;
-  document.querySelectorAll("#onglets button").forEach(x => x.classList.toggle("actif", x === b));
+  document.querySelectorAll("#onglets button").forEach(x => { x.classList.toggle("actif", x === b); x.setAttribute("aria-selected", x === b); x.tabIndex = x === b ? 0 : -1; });
+  if (scrollY > 0) scrollTo({ top: 0 });                  // la nouvelle page commence en haut, pas au milieu de l'ancienne hauteur
   document.querySelectorAll(".page").forEach(p => p.classList.toggle("actif", p.dataset.page === page));
   if (page === "capteurs") chargerHistorique();
   if (page === "nettoyage") chargerNettoyage();
@@ -632,6 +639,26 @@ document.querySelectorAll("#onglets button").forEach(b => b.addEventListener("cl
   if (ETAT) rendrePage();
   history.replaceState(null, "", "#" + page);
 }));
+
+document.querySelectorAll("#onglets button").forEach(b => { b.setAttribute("role", "tab"); b.setAttribute("aria-selected", b.classList.contains("actif")); b.tabIndex = b.classList.contains("actif") ? 0 : -1; });
+$("#onglets").addEventListener("keydown", e => {
+  const l = [...document.querySelectorAll("#onglets button")], i = l.indexOf(document.activeElement);
+  const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: l.length - 1 }[e.key];
+  if (i < 0 || j === undefined) return;
+  e.preventDefault(); const b = l[(j + l.length) % l.length]; b.focus(); b.click();
+});
+new ResizeObserver(() => document.documentElement.style.setProperty("--entete", $("header").offsetHeight + "px")).observe($("header"));
+// Pastille sur chaque onglet où il reste quelque chose à faire (rouge : urgent, orange : important). Journal, incidents et mises à jour ont déjà leur compteur.
+function pastillesOnglets(pertes) {
+  const par = {};
+  for (const p of pertes || []) if (p.onglet && p.urgence !== "confort") { const o = par[p.onglet] ||= { n: 0, urgent: false, textes: [] }; o.n++; o.urgent ||= p.urgence === "urgent"; o.textes.push(p.texte); }
+  document.querySelectorAll("#onglets button").forEach(b => {
+    let a = b.querySelector(".alerte"); const o = !b.querySelector(".compte") && par[b.dataset.page];
+    if (!o) return a?.remove();
+    if (!a) { a = document.createElement("span"); b.append(a); }
+    a.className = "alerte" + (o.urgent ? " mauvais" : ""); a.textContent = o.n; a.title = o.textes.join("\n");
+  });
+}
 
 // ---- vue d'ensemble
 function anneau(score) {
@@ -698,14 +725,15 @@ function rendreApercu() {
   $("#nb-journal").hidden = !nbJ; $("#nb-journal").textContent = nbJ;
   $("#nb-incidents").hidden = !nbO; $("#nb-incidents").textContent = nbO;
   $("#score-maj").textContent = m.date ? "Mises à jour vérifiées le " + m.date : "Aucune recherche de mises à jour encore faite";
-  rendrePriorite(s);
+  rendrePriorite(s); pastillesOnglets(s.pertes);
   const groupe = (p, i) => i && s.pertes[i - 1].urgence === p.urgence ? "" : `<div class="etiquette groupe">${URGENCES[p.urgence] || ""}</div>`;
   poser($("#pertes"), s.pertes.length ? s.pertes.map((p, i) => `${groupe(p, i)}<div class="perte"><div class="ligne"><span class="point ${POINT_URGENCE[p.urgence] || "info"}"></span>
     <div class="texte">${esc(p.texte)}<small>${esc(p.categorie)}</small></div><span class="points">−${p.points}</span></div>${solution(p.solution, "perte:" + (p.cle || p.texte))}</div>`).join("") : `<p class="vide">Rien à améliorer : tout est au vert.</p>`);
   const nbLog = (m.logiciels || []).length, nbWu = (m.windows || []).length, failles = new Set((m.failles || []).map(f => f.logiciel)).size;
   const su = (cle, n) => !m.date || m.erreurs?.[cle] ? "–" : n;      // jamais « 0 » sans avoir cherché
   const tuiles = [[su("logiciels", nbLog), "logiciel(s) à mettre à jour", "maj"], [su("windows", nbWu), "mise(s) à jour Windows", "maj"], [su("kev", failles), "logiciel(s) avec faille exploitée", "securite"],
-    [m.nvidia?.a_jour ? "✓" : m.nvidia?.disponible || "–", "pilote NVIDIA", "maj"], [m.bios?.a_jour === false ? m.bios.disponible : m.bios?.a_jour ? "✓" : "–", "BIOS", "maj"]];
+    m.nvidia?.a_jour === false ? [1, `pilote NVIDIA à installer (${m.nvidia.disponible})`, "maj"] : [m.nvidia?.a_jour ? "✓" : "–", "pilote NVIDIA à jour", "maj"],
+    m.bios?.a_jour === false ? [1, `BIOS à mettre à jour (${m.bios.disponible}, à faire toi-même)`, "maj"] : [m.bios?.a_jour ? "✓" : "–", "BIOS à jour", "maj"]];
   poser($("#resume"), tuiles.map(([v, t, p]) => `<div class="verre" data-aller="${p}" role="button" tabindex="0"><b class="${v === "✓" || v === 0 ? "bon" : "moyen"}">${esc(v)}</b><span>${esc(t)}</span></div>`).join(""));
   const total = nbLog + nbWu + (m.nvidia?.a_jour === false ? 1 : 0);
   $("#nb-maj").hidden = !total; $("#nb-maj").textContent = total;
@@ -1328,7 +1356,7 @@ document.addEventListener("click", async ev => {
   catch (err) { toast("Erreur : " + err.message); b.disabled = false; }
 });
 const FERMES = new Set(JSON.parse(lireMemoire("messages-fermes") || "[]"));
-const messageFini = (cle, date, point, texte) => FERMES.has(cle) || Date.now() - new Date(date.replace(" ", "T")) > 3600e3 ? "" :
+const messageFini = (cle, date, point, texte) => FERMES.has(cle) || Date.now() - new Date(date.replace(" ", "T")) > (point === "bon" ? 600e3 : 3600e3) ? "" :
   `<div class="verre etat-tache"><span class="point ${point}"></span><div style="flex:1">${texte}</div><button class="petit" data-fermer="${esc(cle)}" aria-label="Fermer ce message">✕</button></div>`;
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-fermer]"); if (!b) return;
